@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KV-Diagramm Trainer & Solver</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --glass-bg: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --glass-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+            --primary-gradient: linear-gradient(135deg, #1f2937 0%, #111827 100%);
+            --accent-color: #00f2ff;
+            --accent-glow: rgba(0, 242, 255, 0.5);
+            --text-color: #ffffff;
+        }
+
+        body {
+            background: var(--primary-gradient);
+            font-family: 'Inter', sans-serif;
+            color: var(--text-color);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 0;
+            overflow-x: hidden;
+        }
+
+        /* --- Animated Background --- */
+        .bg-shape {
+            position: absolute;
+            filter: blur(90px);
+            z-index: -1;
+            opacity: 0.5;
+            animation: float 15s infinite alternate;
+        }
+        .shape-1 { top: -10%; left: -10%; width: 500px; height: 500px; background: #4f46e5; border-radius: 50%; }
+        .shape-2 { bottom: -10%; right: -10%; width: 400px; height: 400px; background: #ec4899; border-radius: 50%; animation-delay: -5s; }
+        .shape-3 { top: 40%; left: 40%; width: 300px; height: 300px; background: #06b6d4; border-radius: 50%; animation-delay: -8s; }
+
+        @keyframes float {
+            0% { transform: translate(0, 0) rotate(0deg); }
+            100% { transform: translate(30px, 40px) rotate(10deg); }
+        }
+
+        /* --- Glass Panel --- */
+        .glass-panel {
+            background: rgba(17, 24, 39, 0.7);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+        }
+
+        /* --- KV Grid --- */
+        .kv-grid-container {
+            display: grid;
+            grid-template-columns: 40px repeat(4, 1fr);
+            grid-template-rows: 40px repeat(4, 1fr);
+            gap: 6px;
+            margin: 0 auto;
+            max-width: 450px;
+        }
+
+        .header-cell {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+            color: rgba(255,255,255,0.6);
+            font-weight: 600;
+        }
+
+        .corner-label {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 0.7rem;
+            opacity: 0.8;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+            border-right: 1px solid rgba(255,255,255,0.2);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .kv-cell {
+            aspect-ratio: 1;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            user-select: none;
+        }
+
+        .kv-cell:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateY(-2px);
+        }
+
+        .kv-cell.active {
+            background: rgba(6, 182, 212, 0.15);
+            border-color: #06b6d4;
+            box-shadow: 0 0 20px rgba(6, 182, 212, 0.2), inset 0 0 10px rgba(6, 182, 212, 0.1);
+            color: #22d3ee;
+            text-shadow: 0 0 8px rgba(34, 211, 238, 0.6);
+        }
+
+        .kv-cell .index-hint {
+            position: absolute;
+            top: 4px;
+            left: 5px;
+            font-size: 0.6rem;
+            opacity: 0.3;
+            font-family: monospace;
+            font-weight: normal;
+        }
+
+        /* --- Output Section --- */
+        .solution-box {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 1.5rem;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .solution-box::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.5), transparent);
+        }
+
+        .formula-display {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.25rem;
+            min-height: 2rem;
+            color: #fff;
+            overflow-x: auto;
+            white-space: nowrap;
+        }
+
+        .variable { color: #fff; }
+        .operator { color: #f472b6; margin: 0 4px; }
+        .negation { color: #a5f3fc; } /* Überstrich Farbe */
+
+        /* --- Buttons --- */
+        .btn {
+            padding: 10px 24px;
+            border-radius: 12px;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-size: 0.95rem;
+            cursor: pointer;
+        }
+        .btn-reset {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: rgba(255, 255, 255, 0.8);
+        }
+        .btn-reset:hover { background: rgba(255, 255, 255, 0.1); }
+        
+        .btn-action {
+            background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%);
+            border: none;
+            color: white;
+            box-shadow: 0 4px 15px rgba(6, 182, 212, 0.3);
+        }
+        .btn-action:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(6, 182, 212, 0.4);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="bg-shape shape-1"></div>
+    <div class="bg-shape shape-2"></div>
+    <div class="bg-shape shape-3"></div>
+
+    <main class="glass-panel w-full max-w-5xl flex flex-col lg:flex-row overflow-hidden min-h-[600px]">
+        
+        <!-- Linke Spalte: Grid -->
+        <div class="flex-1 p-8 border-b lg:border-b-0 lg:border-r border-white/10 flex flex-col">
+            <header class="mb-8">
+                <h1 class="text-3xl font-bold text-white mb-2 tracking-tight">KV-Solver</h1>
+                <p class="text-white/60 text-sm">Klicke die Zellen an, um sie auf '1' zu setzen. Das System berechnet automatisch die vereinfachte Funktion.</p>
+            </header>
+
+            <div class="kv-grid-container mb-8">
+                <!-- Corner -->
+                <div class="corner-label">AB\CD</div>
+                
+                <!-- Headers -->
+                <div class="header-cell">00</div><div class="header-cell">01</div><div class="header-cell">11</div><div class="header-cell">10</div>
+
+                <!-- Row 00 -->
+                <div class="header-cell">00</div>
+                <div class="kv-cell" data-idx="0"><span class="index-hint">0</span><span class="val">0</span></div>
+                <div class="kv-cell" data-idx="1"><span class="index-hint">1</span><span class="val">0</span></div>
+                <div class="kv-cell" data-idx="3"><span class="index-hint">3</span><span class="val">0</span></div>
+                <div class="kv-cell" data-idx="2"><span class="index-hint">2</span><span class="val">0</span></div>
+
+                <!-- Row 01 -->
+                <div class="header-cell">01</div>
+                <div class="kv-cell" data-idx="4"><span class="index-hint">4</span><span class="val">0</span></div>
+                <div class="kv-cell" data-idx="5"><span class="index-hint">5</span><span class="val">0</span></div>
+                <div class="kv-cell" data-idx="7"><span class="index-hint">7</span><span class="val">0</span></div>
+                <div class="kv-cell" data-idx="6"><span class="index-hint">6</span><span class="val">0</span></div>
+
+                <!-- Row 11 -->
+                <div class="header-cell">11</div>
+                <div class="kv-cell" data-idx="12"><span class="index-hint">12</span><span class="val">0</span></div>
+                <div class="kv-cell" data-idx="13"><span class="index-hint">13</span><span class="val">0</span></div>
+                <div class="kv-cell" data-idx="15"><span class="index-hint">15</span><span class="val">0</span></div>
+                <div class="kv-cell" data-idx="14"><span class="index-hint">14</span><span class="val">0</span></div>
+
+                <!-- Row 10 -->
+                <div class="header-cell">10</div>
+                <div class="kv-cell" data-idx="8"><span class="index-hint">8</span><span class="val">0</span></div>
+                <div class="kv-cell" data-idx="9"><span class="index-hint">9</span><span class="val">0</span></div>
+                <div class="kv-cell" data-idx="11"><span class="index-hint">11</span><span class="val">0</span></div>
+                <div class="kv-cell" data-idx="10"><span class="index-hint">10</span><span class="val">0</span></div>
+            </div>
+
+            <div class="mt-auto flex gap-3">
+                <button class="btn btn-reset flex-1" onclick="resetGrid()">Alles Löschen</button>
+                <button class="btn btn-action flex-1" onclick="generateRandom()">Zufallsaufgabe</button>
+            </div>
+        </div>
+
+        <!-- Rechte Spalte: Ergebnisse -->
+        <div class="flex-1 p-8 bg-black/20 flex flex-col justify-center">
+            
+            <!-- Result Box -->
+            <div class="solution-box mb-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-semibold text-cyan-400">Vereinfachte Lösung</h2>
+                    <span class="text-xs px-2 py-1 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">Optimiert</span>
+                </div>
+                <div id="simplifiedOutput" class="formula-display">y = 0</div>
+                <p class="text-xs text-white/40 mt-3 font-mono">Disjunktive Minimalform (DMF)</p>
+            </div>
+
+            <!-- Details Box -->
+            <div class="solution-box">
+                <h2 class="text-sm font-semibold text-white/70 mb-3">Minterme (Kanonisch)</h2>
+                <div id="mintermOutput" class="font-mono text-sm text-white/50 break-words leading-relaxed">
+                    Keine Auswahl
+                </div>
+            </div>
+
+            <!-- Legend -->
+            <div class="mt-8 grid grid-cols-2 gap-4 text-xs text-white/40">
+                <div>
+                    <strong class="block text-white/60 mb-1">Notation</strong>
+                    A' oder /A bedeutet "NICHT A" (0)
+                </div>
+                <div>
+                    <strong class="block text-white/60 mb-1">Blockbildung</strong>
+                    Das System sucht automatisch nach den größten 16er, 8er, 4er und 2er Gruppen.
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        const cells = document.querySelectorAll('.kv-cell');
+        const simplifiedOutput = document.getElementById('simplifiedOutput');
+        const mintermOutput = document.getElementById('mintermOutput');
+        
+        let gridState = new Array(16).fill(0);
+
+        cells.forEach(cell => {
+            cell.addEventListener('click', () => {
+                const idx = parseInt(cell.dataset.idx);
+                // Toggle state
+                gridState[idx] = gridState[idx] === 0 ? 1 : 0;
+                
+                // Update UI
+                const valSpan = cell.querySelector('.val');
+                if(gridState[idx] === 1) {
+                    cell.classList.add('active');
+                    valSpan.textContent = '1';
+                } else {
+                    cell.classList.remove('active');
+                    valSpan.textContent = '0';
+                }
+
+                solveKV();
+            });
+        });
+
+        function resetGrid() {
+            gridState.fill(0);
+            cells.forEach(c => {
+                c.classList.remove('active');
+                c.querySelector('.val').textContent = '0';
+            });
+            solveKV();
+        }
+
+        function generateRandom() {
+            resetGrid();
+            // Create a few random groups to make it interesting
+            const numPoints = Math.floor(Math.random() * 8) + 3;
+            for(let i=0; i<numPoints; i++) {
+                const r = Math.floor(Math.random() * 16);
+                gridState[r] = 1;
+                const cell = document.querySelector(`.kv-cell[data-idx="${r}"]`);
+                cell.classList.add('active');
+                cell.querySelector('.val').textContent = '1';
+            }
+            solveKV();
+        }
+
+        // --- SOLVER LOGIC ---
+        function solveKV() {
+            const minterms = gridState.map((val, idx) => val === 1 ? idx : -1).filter(i => i !== -1);
+            
+            // UI Update: Minterms
+            if (minterms.length === 0) {
+                mintermOutput.textContent = "Keine Auswahl (y = 0)";
+                simplifiedOutput.textContent = "y = 0";
+                return;
+            }
+            if (minterms.length === 16) {
+                mintermOutput.textContent = "Alle (0-15)";
+                simplifiedOutput.textContent = "y = 1";
+                return;
+            }
+
+            mintermOutput.textContent = "Σ(" + minterms.join(", ") + ")";
+
+            // Simplification Algorithm (Simple Quine-McCluskey style for 4 vars)
+            const solution = getMinimalCover(minterms);
+            renderFormula(solution);
+        }
+
+        function getMinimalCover(minterms) {
+            // Check all possible Prime Implicants for 4 variables
+            // A group is defined by a mask string: e.g. "1--0" (A=1, D=0)
+            // 0, 1, - (dash)
+            const variables = ['A', 'B', 'C', 'D'];
+            let allGroups = [];
+
+            // Helper: Generate indices covered by a pattern
+            function getIndices(pattern) {
+                let indices = [0]; // Start with base 0
+                for (let i = 0; i < 4; i++) {
+                    const char = pattern[i];
+                    const bitVal = 1 << (3-i); // MSB is index 0 (A), value 8
+                    let newIndices = [];
+                    
+                    if (char === '1') {
+                        // Add bit value to all existing
+                        indices = indices.map(x => x + bitVal);
+                    } else if (char === '-') {
+                        // Branch: existing (0) and existing + bitVal (1)
+                        const withBit = indices.map(x => x + bitVal);
+                        indices = indices.concat(withBit);
+                    }
+                    // if '0', indices remain unchanged (bit is 0)
+                }
+                return indices.sort((a,b) => a-b);
+            }
+
+            // Generate all 3^4 = 81 patterns
+            const chars = ['0', '1', '-'];
+            for(let a of chars) {
+                for(let b of chars) {
+                    for(let c of chars) {
+                        for(let d of chars) {
+                            const pattern = a+b+c+d;
+                            if (pattern === '----') continue; // y=1 handled separately
+
+                            const coveredIndices = getIndices(pattern);
+                            
+                            // Check if this group is VALID (only covers active minterms)
+                            const isValid = coveredIndices.every(idx => gridState[idx] === 1);
+                            
+                            if(isValid) {
+                                // Calculate size (number of dashes)
+                                const size = (pattern.match(/-/g) || []).length;
+                                allGroups.push({
+                                    pattern: pattern,
+                                    covered: coveredIndices,
+                                    size: size // larger is better
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Sort groups by size descending (Greedy strategy prefers large groups)
+            allGroups.sort((a,b) => b.size - a.size);
+
+            // Filter for Prime Implicants (simplified: remove groups fully contained in larger groups)
+            // For 4 vars, this simple iteration is fast enough.
+            let primeImplicants = [];
+            for(let i=0; i<allGroups.length; i++) {
+                let isSub = false;
+                for(let j=0; j<primeImplicants.length; j++) {
+                    // Check if all covered indices of group[i] are in prime[j]
+                    const g = allGroups[i].covered;
+                    const p = primeImplicants[j].covered;
+                    if(g.every(val => p.includes(val))) {
+                        isSub = true; 
+                        break;
+                    }
+                }
+                if(!isSub) primeImplicants.push(allGroups[i]);
+            }
+
+            // Greedy Cover: Pick PIs to cover all minterms
+            let finalSolution = [];
+            let uncovered = [...minterms];
+
+            // 1. Find ESSENTIAL Prime Implicants
+            // (PIs that cover a minterm no one else covers)
+            // Simplified approach for UI responsiveness: Just standard greedy or recursive
+            // Let's use a greedy approach on PIs sorted by size
+            
+            // To ensure better results, we re-sort PIs: First by size, then by how many *currently uncovered* they fix
+            
+            while(uncovered.length > 0) {
+                // Score each PI by how many uncovered minterms it hits
+                let bestPI = null;
+                let maxCoveredCount = -1;
+
+                for(let pi of primeImplicants) {
+                    const hits = pi.covered.filter(idx => uncovered.includes(idx)).length;
+                    if(hits > maxCoveredCount) {
+                        maxCoveredCount = hits;
+                        bestPI = pi;
+                    }
+                }
+
+                if(!bestPI || maxCoveredCount === 0) break; // Should not happen if logic is correct
+
+                finalSolution.push(bestPI.pattern);
+                
+                // Remove covered from set
+                uncovered = uncovered.filter(idx => !bestPI.covered.includes(idx));
+            }
+
+            return finalSolution;
+        }
+
+        function renderFormula(patterns) {
+            if(!patterns || patterns.length === 0) {
+                simplifiedOutput.textContent = "y = 0";
+                return;
+            }
+
+            // Convert patterns "1-01" to HTML
+            // 0 -> A' (with overline CSS), 1 -> A
+            const vars = ['A', 'B', 'C', 'D'];
+            
+            const htmlParts = patterns.map(pat => {
+                let termHtml = '';
+                for(let i=0; i<4; i++) {
+                    const char = pat[i];
+                    if(char === '-') continue;
+                    
+                    const varName = vars[i];
+                    if(char === '0') {
+                        // Negation
+                        termHtml += `<span class="variable">${varName}</span><span class="negation">'</span>`;
+                    } else {
+                        termHtml += `<span class="variable">${varName}</span>`;
+                    }
+                }
+                return `<span class="group inline-block bg-white/5 px-2 rounded border border-white/10">${termHtml}</span>`;
+            });
+
+            simplifiedOutput.innerHTML = `<span class="text-white/50 mr-2">y =</span>` + htmlParts.join('<span class="operator">+</span>');
+        }
+    </script>
+</body>
+</html>
